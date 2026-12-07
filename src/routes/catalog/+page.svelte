@@ -3,10 +3,13 @@
 	import { onMount } from 'svelte';
 	import Api from '$lib/api/api';
 	import { TERMS, DEFAULT_PRICING as P } from '$lib/pitch/pitches.js';
+	import { buildCardViews } from '$lib/cardStudio/cardViews.js';
 
 	let categories = [];
 	let loading = true;
 	let error = false;
+	// product id -> { front, back, insideLeft, insideRight, ready }
+	let views = {};
 
 	const money = (n) => '$' + Number(n).toFixed(2);
 	const margin = Math.round((1 - P.wholesale / P.retail) * 100);
@@ -17,11 +20,26 @@
 	$: designCount = collections.reduce((n, c) => n + c.items.length, 0);
 
 	const title = (p) => p.title.split('(')[0].trim();
-	const image = (p) => p.greeting_card?.front_image_url || p.image_url;
+	const fallback = (p) => p.greeting_card?.front_image_url || p.image_url;
+
+	async function loadViews(products) {
+		// Build a few cards at a time so the page stays responsive.
+		const queue = [...products];
+		const worker = async () => {
+			while (queue.length) {
+				const p = queue.shift();
+				const v = p.greeting_card ? await buildCardViews(p.greeting_card) : {};
+				views = { ...views, [p.id]: { ...v, ready: true } };
+			}
+		};
+		await Promise.all([worker(), worker(), worker()]);
+	}
 
 	onMount(async () => {
 		try {
 			categories = await Api.get('/categories.json');
+			loading = false;
+			loadViews(categories.flatMap((c) => c.products.filter((p) => p.active)));
 		} catch (e) {
 			console.error(e);
 			error = true;
@@ -79,19 +97,57 @@
 		{#each collections as c}
 			<section class="collection">
 				<h2>{c.title}</h2>
-				<div class="grid">
-					{#each c.items as p}
-						<a class="item" href="/products/{p.id}">
-							{#if image(p)}
-								<img src={image(p)} alt={title(p)} loading="lazy" />
-							{:else}
-								<div class="noimg">Image coming soon</div>
-							{/if}
-							<strong>{title(p)}</strong>
-							<span class="muted">{money(P.wholesale)} wholesale · {money(P.retail)} retail</span>
-						</a>
-					{/each}
-				</div>
+				{#each c.items as p}
+					{@const v = views[p.id] || {}}
+					<article class="row">
+						<div class="row-head">
+							<div>
+								<h3>{title(p)}</h3>
+								<span class="muted">{money(P.wholesale)} wholesale · {money(P.retail)} retail</span>
+							</div>
+							<a class="view" href="/products/{p.id}">View card →</a>
+						</div>
+						<div class="views">
+							<figure class="panel">
+								<div class="frame">
+									{#if v.front}
+										<img src={v.front} alt="{title(p)} front" loading="lazy" />
+									{:else if v.ready}
+										{#if fallback(p)}<img src={fallback(p)} alt="{title(p)} front" />{:else}<div class="empty">Image coming soon</div>{/if}
+									{:else}
+										<div class="skeleton" />
+									{/if}
+								</div>
+								<figcaption>Front</figcaption>
+							</figure>
+							<figure class="panel inside">
+								<div class="frame spread">
+									{#if v.insideLeft && v.insideRight}
+										<img src={v.insideLeft} alt="{title(p)} inside left" loading="lazy" />
+										<img src={v.insideRight} alt="{title(p)} inside right" loading="lazy" />
+									{:else if v.ready}
+										<div class="empty">Inside preview unavailable</div>
+									{:else}
+										<div class="skeleton" />
+									{/if}
+								</div>
+								<figcaption>Inside</figcaption>
+							</figure>
+							<figure class="panel">
+								<div class="frame">
+									{#if v.back}
+										<img src={v.back} alt="{title(p)} back" loading="lazy" />
+									{:else if v.ready}
+										<div class="empty">Back preview unavailable</div>
+									{:else}
+										<div class="skeleton" />
+									{/if}
+								</div>
+								<figcaption>Back</figcaption>
+							</figure>
+						</div>
+					</article>
+				{/each}
 			</section>
 		{/each}
 	{/if}
@@ -183,40 +239,91 @@
 		text-align: center;
 		margin: 1.5rem 0 1rem;
 	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-		gap: 1rem;
-	}
-	.item {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-		color: var(--ink);
+	.row {
 		border: 1px solid var(--line);
-		border-radius: 10px;
-		padding: 0.6rem;
-		transition: border-color 0.2s, transform 0.2s;
+		border-radius: 12px;
+		padding: 1rem;
+		margin-bottom: 1rem;
 	}
-	.item:hover {
-		border-color: var(--accent);
-		transform: translateY(-2px);
-		text-decoration: none;
-	}
-	.item img,
-	.noimg {
-		width: 100%;
-		aspect-ratio: 5 / 7;
-		object-fit: cover;
-		border-radius: 6px;
-		background: #f2f2f2;
-	}
-	.noimg {
+	.row-head {
 		display: flex;
-		align-items: center;
-		justify-content: center;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 1rem;
+		flex-wrap: wrap;
+		margin-bottom: 0.75rem;
+	}
+	.row-head h3 {
+		margin: 0 0 0.15rem;
+		font-family: 'Montserrat', sans-serif;
+		font-size: 1.1rem;
+	}
+	.view {
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--accent);
+	}
+	.views {
+		display: grid;
+		/* front : inside spread (two panels) : back */
+		grid-template-columns: 1fr 2fr 1fr;
+		gap: 1rem;
+		align-items: end;
+	}
+	.panel {
+		margin: 0;
+		min-width: 0;
+	}
+	.frame {
+		aspect-ratio: 5 / 7;
+		background: #f4f4f4;
+		border-radius: 6px;
+		overflow: hidden;
+		display: flex;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+	}
+	.frame.spread {
+		aspect-ratio: 10 / 7;
+	}
+	.frame img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+		min-width: 0;
+	}
+	.frame.spread img {
+		width: 50%;
+	}
+	.frame.spread img + img {
+		border-left: 1px solid rgba(0, 0, 0, 0.08);
+	}
+	figcaption {
+		text-align: center;
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: #888;
+		margin-top: 0.5rem;
+	}
+	.empty {
+		margin: auto;
 		color: #999;
 		font-size: 0.8rem;
+		text-align: center;
+		padding: 0.5rem;
+	}
+	.skeleton {
+		flex: 1;
+		background: linear-gradient(90deg, #f0f0f0 25%, #e6e6e6 50%, #f0f0f0 75%);
+		background-size: 200% 100%;
+		animation: shimmer 1.2s infinite;
+	}
+	@keyframes shimmer {
+		to {
+			background-position: -200% 0;
+		}
 	}
 
 	footer {
@@ -234,8 +341,12 @@
 		.terms {
 			grid-template-columns: repeat(2, 1fr);
 		}
-		.grid {
-			grid-template-columns: repeat(2, 1fr);
+		.views {
+			grid-template-columns: 1fr 1fr;
+		}
+		.panel.inside {
+			grid-column: 1 / -1;
+			order: 3;
 		}
 	}
 </style>

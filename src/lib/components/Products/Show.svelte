@@ -4,12 +4,7 @@
     import { cart } from "$lib/stores/cart"    
     import Customization from "./Customization/Show.svelte";
     import { onMount } from 'svelte';
-    import {
-      createCardImage,
-      createMockFrontFromPrint,
-      createMockBackFromPrint,
-      createMockInsidePanelsFromPrint
-    } from '$lib/cardStudio/mocks.js';
+    import { buildCardViews } from '$lib/cardStudio/cardViews.js';
     
     export let product;
 
@@ -36,52 +31,11 @@
 
     onMount(async () => {
       if (!product?.greeting_card) return;
-
-      const card = product.greeting_card;
-      const sheetFormat = card.sheet_format || 'letter';
-
-      if (card.front_image_url) {
-        try {
-          const frontPrint = await createCardImage(card.front_image_url, {
-            place: 'front',
-            scaleOverride: card.front_scale ?? 1,
-            offsetX: card.front_offset_x ?? 0,
-            offsetY: card.front_offset_y ?? 0,
-            cardTitle: card.title,
-            imprintLine1: 'lamha paper co.',
-            imprintLine2: 'a design studio',
-            imprintLine3: 'www.lamhapaper.co  •  Handmade in Fremont, CA',
-            clipAtFold: true,
-            foldRatioFront: card.fold_ratio_front ?? 0.5,
-            sheetFormat,
-            frontLayers: card.front_layers || []
-          });
-          const frontSource = frontPrint || card.front_image_url;
-          mockFrontUrl = await createMockFrontFromPrint(frontSource);
-          mockBackUrl = await createMockBackFromPrint(frontSource);
-        } catch (e) {
-          console.error('Error building product front/back mock', e);
-        }
-      }
-
-      if (card.inside_image_url) {
-        try {
-          const insidePrint = await createCardImage(card.inside_image_url, {
-            place: 'inside',
-            scaleOverride: card.inside_scale ?? 1,
-            offsetX: card.inside_offset_x ?? 0,
-            offsetY: card.inside_offset_y ?? 0,
-            sheetFormat,
-            layers: card.inside_layers || []
-          });
-          const insideSource = insidePrint || card.inside_image_url;
-          const { left, right } = await createMockInsidePanelsFromPrint(insideSource);
-          mockInsideLeftUrl = left;
-          mockInsideRightUrl = right;
-        } catch (e) {
-          console.error('Error building product inside mock', e);
-        }
-      }
+      const views = await buildCardViews(product.greeting_card);
+      mockFrontUrl = views.front;
+      mockBackUrl = views.back;
+      mockInsideLeftUrl = views.insideLeft;
+      mockInsideRightUrl = views.insideRight;
     });
 
     function addToCart() {

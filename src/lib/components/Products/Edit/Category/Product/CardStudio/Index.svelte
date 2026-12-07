@@ -583,6 +583,35 @@
     }
   };
 
+  // Move the selected layer within the stack (list order = draw order, last is on top).
+  const reorderLayer = (which, direction) => {
+    const list = which === 'inside' ? insideLayers : layers;
+    const id = which === 'inside' ? selectedInsideLayerId : selectedLayerId;
+    const from = list.findIndex((l) => l.id === id);
+    if (from === -1) return;
+    const last = list.length - 1;
+    const to = {
+      front: last,
+      forward: Math.min(from + 1, last),
+      backward: Math.max(from - 1, 0),
+      back: 0
+    }[direction];
+    if (to === undefined || to === from) return;
+    const next = [...list];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    if (which === 'inside') {
+      insideLayers = next;
+      layerDeleteConfirmForInsideId = null;
+      scheduleInsideRender();
+    } else {
+      layers = next;
+      layerDeleteConfirmForId = null;
+      scheduleFrontRender();
+    }
+    scheduleSaveLayers();
+  };
+
   const selectLayerTab = (id) => {
     if (selectedLayerId === id) {
       layerDeleteConfirmForId = layerDeleteConfirmForId === id ? null : id;
@@ -1279,6 +1308,7 @@
                 on:centerlayer={(e) => centerSelectedLayer('front', e.detail)}
                 on:togglecenterlink={() => toggleCenterLink('front')}
                 on:duplicatetextlayer={() => duplicateTextLayer('front')}
+                on:reorderlayer={(e) => reorderLayer('front', e.detail.direction)}
               />
             {/if}
             <label>
@@ -1469,6 +1499,7 @@
                 on:centerlayer={(e) => centerSelectedLayer('inside', e.detail)}
                 on:togglecenterlink={() => toggleCenterLink('inside')}
                 on:duplicatetextlayer={() => duplicateTextLayer('inside')}
+                on:reorderlayer={(e) => reorderLayer('inside', e.detail.direction)}
               />
             {/if}
             <label>

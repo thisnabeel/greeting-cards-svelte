@@ -39,6 +39,11 @@
 
   const selectTab = (id) => dispatch('selecttab', { id });
   const deleteSelected = () => dispatch('deleteselected');
+  // Layers stack in list order: the last layer draws on top.
+  const reorder = (direction) => dispatch('reorderlayer', { direction });
+  $: selectedIndex = layers.findIndex((l) => l.id === selectedLayerId);
+  $: isTop = selectedIndex === layers.length - 1;
+  $: isBottom = selectedIndex <= 0;
   const updateLayer = (id, patch) => dispatch('updatelayer', { id, patch });
   const centerLayer = (axis) =>
     dispatch('centerlayer', { axis, foldAwareVertical: verticalCenterUsesFold });
@@ -116,6 +121,22 @@
           Delete layer
         </button>
       {/if}
+    </div>
+    {/if}
+    {#if selectedLayer && layers.length > 1}
+    <div class="center-actions" role="group" aria-label="Layer order">
+      <button type="button" class="layer-mini-btn" disabled={isTop} on:click={() => reorder('front')}>
+        Bring to front
+      </button>
+      <button type="button" class="layer-mini-btn" disabled={isTop} on:click={() => reorder('forward')}>
+        Bring forward
+      </button>
+      <button type="button" class="layer-mini-btn" disabled={isBottom} on:click={() => reorder('backward')}>
+        Send backward
+      </button>
+      <button type="button" class="layer-mini-btn" disabled={isBottom} on:click={() => reorder('back')}>
+        Send to back
+      </button>
     </div>
     {/if}
     <div class="center-actions" role="group" aria-label="Align layer in page">
@@ -723,6 +744,10 @@
     cursor: pointer;
     background: rgba(30, 41, 59, 0.75);
     color: #dbeafe;
+  }
+  .layer-mini-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
   .layer-mini-btn.active {
     background: rgba(59, 130, 246, 0.45);

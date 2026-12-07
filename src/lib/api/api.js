@@ -7,7 +7,8 @@ import storage from '$lib/stores/storage';
 // Create a instance of axios to use the same base url.
 const axiosAPI = axios.create({
 	// baseURL: BASE_URL
-	baseURL: 'https://greeting-cards-api-production.up.railway.app/' // it's not recommended to have this info here.
+	// Set VITE_API_URL (e.g. in .env.local) to point at a local API; defaults to production.
+	baseURL: import.meta.env.VITE_API_URL || 'https://greeting-cards-api-production.up.railway.app/'
 	// baseURL: 'http://localhost:3000/'
 });
 
